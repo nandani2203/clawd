@@ -56,6 +56,29 @@ def text(surf, s, pos, size=20, color=FG, bold=False, anchor="topleft", shadow=F
     return r
 
 
+def fit(s, size, max_w, bold=False):
+    """s, cut with "..." so it fits max_w px."""
+    s, f = str(s), font(size, bold)
+    if f.size(s)[0] <= max_w:
+        return s
+    while s and f.size(s + "...")[0] > max_w:
+        s = s[:-1]
+    return s.rstrip() + "..."
+
+
+def wrap(s, size, max_w, bold=False):
+    """s broken into lines no wider than max_w px."""
+    f, lines, cur = font(size, bold), [], ""
+    for word in str(s).split():
+        test = (cur + " " + word).strip()
+        if f.size(test)[0] <= max_w or not cur:
+            cur = test
+        else:
+            lines.append(cur)
+            cur = word
+    return lines + ([cur] if cur else [])
+
+
 def panel(surf, rect, color=PANEL, radius=14, border=None):
     pygame.draw.rect(surf, color, rect, border_radius=radius)
     if border:
@@ -69,9 +92,9 @@ def shade(surf, alpha=160):
 
 
 class Button:
-    def __init__(self, rect, label, on_click=None, accent=False, size=20, enabled=True, sound="ui_click"):
+    def __init__(self, rect, label, on_click=None, accent=False, size=20, enabled=True, sound="ui_click", bold=True):
         self.rect = pygame.Rect(rect)
-        self.label, self.on_click, self.accent, self.size = label, on_click, accent, size
+        self.label, self.on_click, self.accent, self.size, self.bold = label, on_click, accent, size, bold
         self.enabled, self.sound = enabled, sound
         self.hover = False
 
@@ -83,7 +106,7 @@ class Button:
         else:
             col, fg = (CARD_HI if self.hover else CARD), FG
         pygame.draw.rect(surf, col, self.rect, border_radius=10)
-        text(surf, self.label, self.rect.center, self.size, fg, bold=True, anchor="center")
+        text(surf, self.label, self.rect.center, self.size, fg, bold=self.bold, anchor="center")
 
     def event(self, ev, audio=None):
         if ev.type == pygame.MOUSEMOTION:

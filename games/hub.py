@@ -81,6 +81,10 @@ class Home(Scene):
             ui.Button((240, 606, 160, 44), "Controls", lambda: app.push(ControlsScene(app)), size=19),
             ui.Button((W - 200, H - 64, 150, 44), "Quit", app.quit, size=19),
         ]
+        viewers = [(gid, games.meta(gid).get("viewer")) for gid in games.GAMES if games.meta(gid).get("viewer")]
+        for i, (gid, label) in enumerate(viewers[:2]):           # e.g. "My chess games", top right
+            self.buttons.append(ui.Button((W - 300 - i * 260, 56, 250, 48), label,
+                                          lambda g=gid: app.push(Viewer(app, g)), size=19))
 
     def host(self):
         self.save_name()
@@ -215,8 +219,8 @@ class Home(Scene):
 class Lobby(Scene):
     def __init__(self, app):
         super().__init__(app)
-        self.chat = ui.TextInput((W - 380, H - 120, 340, 42), "", "Say something...", 120, on_enter=self.send_chat,
-                                 size=18)
+        self.chat = ui.TextInput((W - 390, H - 112, 360, 40), "", "Say something...", 120, on_enter=self.send_chat,
+                                 size=16)
         self.t = 0.0
         self.dynamic = []
         self.last_chat = 0
@@ -240,10 +244,10 @@ class Lobby(Scene):
     def build(self):
         app, room = self.app, self.room
         host = self.is_host()
-        b = [ui.Button((W - 170, 24, 130, 42), "Leave", app.leave_room, size=18)]
+        b = [ui.Button((W - 150, 24, 120, 38), "Leave", app.leave_room, size=16)]
         # game cards
         for i, gid in enumerate(games.GAMES):
-            rect = (40, 112 + i * 96, 380, 88)
+            rect = (40, self.CARD_Y + i * (self.CARD_H + 8), 380, self.CARD_H)
             btn = ui.Button(rect, "", (lambda g=gid: app.send({"t": "pick", "game": g})) if host else None)
             btn.gid = gid
             b.append(btn)
@@ -256,17 +260,17 @@ class Lobby(Scene):
             idx = next((j for j, c in enumerate(choices) if c[0] == cur), 0)
             label = dict((c[0], c[1]) for c in choices).get(cur, str(cur))
             nxt = choices[(idx + 1) % len(choices)][0]
-            btn = ui.Button((230, 334 + i * 33, 190, 29), label,
+            btn = ui.Button((220, self.opts_y() + 26 + i * 34, 200, 28), label,
                             (lambda k=o["key"], v=nxt: app.send({"t": "opt", "key": k, "value": v})) if host else None,
-                            size=15, enabled=True)
+                            size=14, enabled=True, bold=False)
             btn.opt_label = o["label"]
             b.append(btn)
         me = self.me()
         if host:
             n = len(room.get("players", []))
             need = meta.get("min_players", 1)
-            b.append(ui.Button((W // 2 - 160, H - 84, 320, 60), "Start game" if n >= need else f"Need {need} players",
-                               lambda: app.send({"t": "start"}), accent=True, size=24, enabled=n >= need))
+            b.append(ui.Button((self.MID_X - 150, H - 80, 300, 52), "Start game" if n >= need else f"Need {need} players",
+                               lambda: app.send({"t": "start"}), accent=True, size=20, enabled=n >= need))
             for i, p in enumerate(room.get("players", [])):
                 if p["pid"] != room.get("host"):
                     x, y = self.slot(i)
@@ -275,15 +279,22 @@ class Lobby(Scene):
                     b.append(kb)
         elif me:
             ready = me.get("ready")
-            b.append(ui.Button((W // 2 - 160, H - 84, 320, 60), "Not ready" if ready else "I'm ready!",
-                               lambda r=ready: app.send({"t": "ready", "on": not r}), accent=not ready, size=24,
+            b.append(ui.Button((self.MID_X - 150, H - 80, 300, 52), "Not ready" if ready else "I'm ready!",
+                               lambda r=ready: app.send({"t": "ready", "on": not r}), accent=not ready, size=20,
                                sound="ready"))
         self.buttons = b
         ui.sync_hover(b)
 
+    # ---------------------------------------------------------------- layout (1280 x 720)
+    CARD_Y, CARD_H = 124, 66                 # game cards in the left column, one per game
+    MID_X = 448 + 2 * 104 - 4                # centre of the players' column
+
+    def opts_y(self):
+        return self.CARD_Y + len(games.GAMES) * (self.CARD_H + 8) + 14
+
     @staticmethod
     def slot(i):
-        return 440 + (i % 4) * 104, 112 + (i // 4) * 134
+        return 448 + (i % 4) * 104, 124 + (i // 4) * 136
 
     def event(self, ev):
         if self.chat.event(ev):
@@ -309,79 +320,95 @@ class Lobby(Scene):
 
     def draw(self, surf, dt):
         app, room = self.app, self.room
-        ui.text(surf, room.get("name", "Room"), (40, 26), 34, ui.FG, bold=True)
+        ui.text(surf, room.get("name", "Room"), (40, 22), 28, ui.FG, bold=True)
         hostp = next((p for p in room.get("players", []) if p["pid"] == room.get("host")), None)
         sub = f"Host: {hostp['name']}" if hostp else ""
         if room.get("ip"):
-            sub += f"   ·   friends can join by IP: {room['ip']}" + (f":{room['port']}" if room.get("port") != net.GAME_PORT else "")
-        ui.text(surf, sub, (42, 72), 17, ui.MUTED)
+            port = f":{room['port']}" if room.get("port") != net.GAME_PORT else ""
+            sub += f"   ·   friends can join by IP: {room['ip']}{port}"
+        ui.text(surf, sub, (41, 60), 15, ui.MUTED)
         if room.get("playing"):
-            ui.text(surf, "A game is running: you'll join the next round.", (W - 200, 45), 16, ui.GOLD, anchor="midright")
+            ui.text(surf, "A game is running: you'll join the next round.", (W - 170, 43), 14, ui.GOLD,
+                    anchor="midright")
         host = self.is_host()
-        # game cards
+        # left column: the games, then the chosen game's options
+        ui.text(surf, "Game" + ("" if host else "  ·  the host picks"), (40, self.CARD_Y - 24), 14, ui.MUTED)
         for b in self.buttons:
             gid = getattr(b, "gid", None)
             if gid is None:
                 continue
             meta = games.meta(gid)
             chosen = room.get("game") == gid
-            ui.panel(surf, b.rect, ui.CARD_HI if (b.hover and host) else ui.CARD, 14,
+            ui.panel(surf, b.rect, ui.CARD_HI if (b.hover and host) or chosen else ui.CARD, 10,
                      border=ui.ACCENT if chosen else None)
-            ui.text(surf, meta.get("name", gid), (b.rect.x + 18, b.rect.y + 14), 24, ui.FG if chosen else ui.MUTED,
-                    bold=True)
-            ui.text(surf, meta.get("tagline", ""), (b.rect.x + 18, b.rect.y + 46), 15, ui.MUTED)
-            ui.text(surf, f"{meta.get('min_players', 1)}-{meta.get('max_players', 10)} players", (b.rect.x + 362, b.rect.y + 16),
-                    14, ui.MUTED, anchor="topright")
+            x, y = b.rect.x + 16, b.rect.y
+            ui.text(surf, meta.get("name", gid), (x, y + 11), 18, ui.FG if chosen else ui.MUTED, bold=chosen)
+            ui.text(surf, f"{meta.get('min_players', 1)}-{meta.get('max_players', 10)} players",
+                    (b.rect.right - 14, y + 14), 13, ui.MUTED, anchor="topright")
+            ui.text(surf, ui.fit(meta.get("tagline", ""), 14, b.rect.w - 32), (x, y + 38), 14, ui.MUTED)
         meta = games.meta(room.get("game", "commando"))
-        ui.text(surf, "Options" + ("" if host else "  (the host picks)"), (40, 306), 17, ui.MUTED)
+        oy = self.opts_y()
+        if meta.get("options"):
+            ui.text(surf, "Options", (40, oy), 14, ui.MUTED)
         for b in self.buttons:
             if hasattr(b, "opt_label"):
-                ui.text(surf, b.opt_label, (44, b.rect.centery), 16, ui.FG, anchor="midleft")
+                ui.text(surf, b.opt_label, (42, b.rect.centery + 1), 15, ui.FG, anchor="midleft")
                 b.draw(surf)
-        # players
+        # middle: players
         players = room.get("players", [])
-        ui.text(surf, f"Players  {len(players)}/{meta.get('max_players', 10)}", (440, 84), 18, ui.MUTED)
+        ui.text(surf, f"Players  {len(players)}/{meta.get('max_players', 10)}", (448, self.CARD_Y - 24), 14,
+                ui.MUTED)
         for i, p in enumerate(players):
             x, y = self.slot(i)
-            r = pygame.Rect(x, y, 98, 128)
+            r = pygame.Rect(x, y, 96, 128)
             mine = app.client and p["pid"] == app.client.pid
-            ui.panel(surf, r, ui.CARD, 12, border=ui.ACCENT if mine else None)
-            pose = "happy" if p.get("ready") or p["pid"] == room.get("host") else ("blink" if (self.t + i) % 3.3 < 0.12 else "idle")
+            ui.panel(surf, r, ui.CARD, 10, border=ui.ACCENT if mine else None)
+            pose = "happy" if p.get("ready") or p["pid"] == room.get("host") else \
+                ("blink" if (self.t + i) % 3.3 < 0.12 else "idle")
             img, (ax, ay) = avatar.frame(p.get("outfit"), pose, S=3)
-            surf.blit(img, (x + 49 - ax, y + 82 - ay))
-            ui.text(surf, p["name"][:11], (x + 49, y + 88), 15, ui.FG, bold=True, anchor="midtop")
+            surf.blit(img, (x + 48 - ax, y + 80 - ay))
+            ui.text(surf, ui.fit(p["name"], 14, 88), (x + 48, y + 88), 14, ui.FG, anchor="midtop")
             if p["pid"] == room.get("host"):
-                tag, col = "HOST", ui.GOLD
+                tag, col = "host", ui.GOLD
             elif p.get("ready"):
-                tag, col = "READY", ui.GOOD
+                tag, col = "ready", ui.GOOD
             else:
                 tag, col = "not ready", ui.MUTED
-            ui.text(surf, tag, (x + 49, y + 108), 12, col, bold=True, anchor="midtop")
-        # right column: leaderboard + help + chat
-        rx = W - 400
-        ui.panel(surf, (rx, 84, 380, 190))
-        ui.text(surf, "Tonight's leaderboard", (rx + 20, 96), 19, ui.FG, bold=True)
+            ui.text(surf, tag, (x + 48, y + 107), 12, col, anchor="midtop")
+        # right column: leaderboard, then how to play + chat
+        rx, rw = W - 410, 380
+        ui.panel(surf, (rx, self.CARD_Y - 24, rw, 176), ui.PANEL, 12)
+        ui.text(surf, "Tonight's leaderboard", (rx + 18, self.CARD_Y - 10), 16, ui.FG, bold=True)
         rows = [r for r in room.get("session", []) if r.get("games")]
         if not rows:
-            ui.text(surf, "Play a game to get on the board.", (rx + 20, 130), 15, ui.MUTED)
+            ui.text(surf, "Play a game to get on the board.", (rx + 18, self.CARD_Y + 22), 14, ui.MUTED)
         for i, r in enumerate(rows[:5]):
-            y = 128 + i * 28
-            ui.text(surf, f"{i + 1}. {r['name']}", (rx + 20, y), 17, ui.GOLD if i == 0 else ui.FG)
-            ui.text(surf, f"{r['points']} pts  ·  {r['wins']} wins", (rx + 360, y), 15, ui.MUTED, anchor="topright")
-        ui.panel(surf, (rx, 286, 380, H - 286 - 132))
-        y = 298
+            y = self.CARD_Y + 20 + i * 24
+            ui.text(surf, ui.fit(f"{i + 1}. {r['name']}", 15, 200), (rx + 18, y), 15, ui.GOLD if i == 0 else ui.FG)
+            ui.text(surf, f"{r['points']} pts  ·  {r['wins']} wins", (rx + rw - 18, y), 14, ui.MUTED,
+                    anchor="topright")
+        top = self.CARD_Y + 166
+        ui.panel(surf, (rx, top, rw, H - 124 - top), ui.PANEL, 12)
+        y = top + 14
+        ui.text(surf, "How to play", (rx + 18, y), 14, ui.FG, bold=True)
+        y += 22
         for line in meta.get("help", [])[:4]:
-            ui.text(surf, line, (rx + 20, y), 14, ui.MUTED)
-            y += 20
-        chat = room.get("chat", [])
-        y = H - 150
-        for c in reversed(chat[-(9 - min(4, len(meta.get("help", [])))):]):
-            if y < 300 + 20 * min(4, len(meta.get("help", []))):
+            for i, part in enumerate(ui.wrap(line, 13, rw - 48)[:2]):
+                if i == 0:
+                    pygame.draw.circle(surf, ui.MUTED, (rx + 22, y + 9), 2)
+                ui.text(surf, part, (rx + 32, y), 13, ui.MUTED)
+                y += 18
+            y += 2
+        pygame.draw.line(surf, ui.LINE, (rx + 18, y + 6), (rx + rw - 18, y + 6))
+        chat_top = y + 16
+        y = H - 148
+        for c in reversed(room.get("chat", [])[-12:]):
+            if y < chat_top:
                 break
             who = c.get("from")
             line = f"{who}: {c['text']}" if who else c["text"]
-            ui.text(surf, line[:52], (rx + 20, y), 15, ui.FG if who else ui.MUTED)
-            y -= 22
+            ui.text(surf, ui.fit(line, 14, rw - 36), (rx + 18, y), 14, ui.FG if who else ui.MUTED)
+            y -= 20
         self.chat.draw(surf, dt)
         for b in self.buttons:
             if getattr(b, "gid", None) is None and not hasattr(b, "opt_label"):
@@ -449,6 +476,56 @@ class Play(Scene):
                         ui.MUTED, anchor="center")
             for b in self.menu_btns:
                 b.draw(surf)
+
+
+class Viewer(Scene):
+    """A game's Client on its own, without a room (META "viewer"): e.g. chess's saved games. Esc goes back."""
+
+    def __init__(self, app, gid):
+        super().__init__(app)
+        self.client = None
+        try:
+            ctx = Context(send=lambda msg: None, me=0, players={}, opts={}, audio=app.audio,
+                          controls=app.controls_for(gid), late=False, is_host=False, offline=True,
+                          close=self.close, log=lambda m: log(f"[{gid} viewer] {m}"))
+            self.client = games.load(gid).Client(ctx)
+        except Exception:
+            log("viewer: " + traceback.format_exc())
+            app.show("Couldn't open that (see games.log).")
+
+    def close(self):
+        if self.app.scene is self:
+            if self.client:
+                try:
+                    self.client.close()
+                except Exception:
+                    pass
+            self.app.pop()
+
+    def guard(self, fn, *a):
+        try:
+            return fn(*a)
+        except Exception:
+            log("viewer: " + traceback.format_exc())
+            self.client = None
+            self.app.show("That hit a bug (see games.log).")
+            return None
+
+    def event(self, ev):
+        used = self.guard(self.client.event, ev) if self.client else False
+        if not used and ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE:
+            self.close()
+            return True
+        return bool(used)
+
+    def update(self, dt):
+        if not self.client:
+            return self.close()
+        self.guard(self.client.update, dt)
+
+    def draw(self, surf, dt):
+        if self.client:
+            self.guard(self.client.draw, surf)
 
 
 class Results(Scene):
